@@ -698,6 +698,29 @@
     ];
     const PARALLAX = { word: 0.40, shadow: 0.30, ipad: 0.15, fruit: 0.55, corner: 0.75 };
     let activeIndex = 0, isTransitioning = false, openingAnims = [];
+    // Autoplay: the showcase walks through all five skins on its own, one every 3s. The timer
+    // holds while a drawer/modal is open or the tab is hidden, and restarts its 3s window on any
+    // manual switch so a click never gets an immediate unwanted advance.
+    const AUTO_ADVANCE_MS = 3000;
+    const autoplayOff = new URLSearchParams(location.search).get('autoplay') === '0';
+    let autoTimer = null;
+    function overlaysOpen() {
+      return ['backdrop', 'copModal', 'cartDrawer', 'navModal'].some(id => {
+        const el = document.getElementById(id);
+        return !!el && el.classList.contains('open');
+      });
+    }
+    function stopAutoAdvance() { clearTimeout(autoTimer); autoTimer = null; }
+    function scheduleAutoAdvance() {
+      stopAutoAdvance();
+      if (autoplayOff) return;
+      autoTimer = setTimeout(() => {
+        autoTimer = null;
+        if (document.hidden || overlaysOpen() || isTransitioning) { scheduleAutoAdvance(); return; }
+        goToSkin((activeIndex + 1) % SKINS.length, 1, true);
+        if (!autoTimer) scheduleAutoAdvance();
+      }, AUTO_ADVANCE_MS);
+    }
     // Motion defaults ON on every machine: the float bob + wipe/parallax showcase is the point of
     // the page, and Windows "Animation effects: off" is reported by Chrome as prefers-reduced-motion,
     // which used to silently turn the whole showcase into instant cuts + still props. The header
@@ -776,19 +799,20 @@
       Object.values(slideObj.layers).forEach(l => l.style.transform = '');
     }
 
-    function goToSkin(nextIndex, dir = 1) {
+    function goToSkin(nextIndex, dir = 1, silent = false) {
       if (isTransitioning || nextIndex === activeIndex) return;
       const prevIndex = activeIndex;
       activeIndex = nextIndex;
       const nextSkin = SKINS[nextIndex];
       const slideA = slideRefs[prevIndex], slideB = slideRefs[nextIndex];
 
-      playClick(380 + nextIndex * 45);
+      if (!silent) playClick(380 + nextIndex * 45);
       // A wipe started while the opening reveal is still running must take over the layer transforms
       // immediately; otherwise the opening WAAPI animation (animation origin) would mask them.
       if (openingAnims.length) { openingAnims.forEach(a => a.cancel()); openingAnims = []; }
       applyThemeTokens(nextSkin);
       renderThumbnails();
+      scheduleAutoAdvance();
 
       if (!motionEnabled) {
         updateProductText(nextSkin);
@@ -856,6 +880,7 @@
       if (e.key === 'ArrowRight') goToSkin((activeIndex + 1) % SKINS.length, 1);
       if (e.key === 'ArrowLeft') goToSkin((activeIndex - 1 + SKINS.length) % SKINS.length, -1);
     });
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) scheduleAutoAdvance(); });
 
     // Sound, Cart & Nav
     let cart = [], selectedEdition = { type: 'skin', price: 35 }, soundOn = false, audioCtx = null, ambientGain = null;
@@ -894,7 +919,7 @@
       toastEl.textContent = msg; toastEl.classList.add('show');
       clearTimeout(toastEl._t); toastEl._t = setTimeout(() => toastEl.classList.remove('show'), 2200);
     }
-    function closeAllOverlays() { [backdrop, copModal, cartDrawer, navModal].forEach(el => el.classList.remove('open')); }
+    function closeAllOverlays() { [backdrop, copModal, cartDrawer, navModal].forEach(el => el.classList.remove('open')); scheduleAutoAdvance(); }
     backdrop.addEventListener('click', closeAllOverlays);
     document.getElementById('closeCopModal').addEventListener('click', closeAllOverlays);
     document.getElementById('closeCart').addEventListener('click', closeAllOverlays);
@@ -994,6 +1019,7 @@
     applyThemeTokens(SKINS[0]);
     updateProductText(SKINS[0]);
     renderThumbnails();
+    scheduleAutoAdvance();
     // Opening sequence runs once, after fonts are ready — with a 3s failsafe so a slow/offline
     // Google Fonts request can never leave the stage without its entrance.
     let openingStarted = false;
