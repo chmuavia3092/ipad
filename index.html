@@ -689,12 +689,15 @@
     }
     window.addEventListener('resize', updateScale);
 
-    // 970 ms Measured Panel Wipe + Parallax Transition Engine
-    const WIPE_DURATION = 970;
+    // 1300 ms cinematic panel wipe + parallax transition engine.
+    // The coverage curve is an ease-in-out-sine sweep (cubic-bezier .37 0 .63 1): it leaves slowly,
+    // glides through the middle at ~1.6x average speed and settles with a long soft tail, so the
+    // edge reads as one continuous camera move instead of a snap.
+    const WIPE_DURATION = 1300;
     const COVERAGE_TABLE = [
-      [0,0],[0.031,0.006],[0.134,0.012],[0.206,0.023],[0.278,0.047],[0.34,0.07],
-      [0.412,0.105],[0.485,0.158],[0.546,0.246],[0.583,0.55],[0.62,0.825],
-      [0.69,0.9],[0.79,0.94],[0.85,0.956],[0.93,0.975],[1,1]
+      [0,0],[0.0667,0.0108],[0.1333,0.0425],[0.2,0.0941],[0.2667,0.1636],[0.3333,0.2481],
+      [0.4,0.344],[0.4667,0.4472],[0.5333,0.5528],[0.6,0.656],[0.6667,0.7519],[0.7333,0.8364],
+      [0.8,0.9059],[0.8667,0.9575],[0.9333,0.9892],[1,1]
     ];
     const PARALLAX = { word: 0.40, shadow: 0.30, ipad: 0.15, fruit: 0.55, corner: 0.75 };
     let activeIndex = 0, isTransitioning = false, openingAnims = [];
@@ -822,7 +825,8 @@
       }
 
       productInfo.classList.add('switching');
-      setTimeout(() => { updateProductText(nextSkin); productInfo.classList.remove('switching'); }, 220);
+      // Copy changes as the wipe edge passes the middle of the frame (~46% of the sweep).
+      setTimeout(() => { updateProductText(nextSkin); productInfo.classList.remove('switching'); }, Math.round(WIPE_DURATION * 0.46));
 
       isTransitioning = true;
       slideA.section.classList.add('active');
@@ -832,8 +836,10 @@
       function tick(now) {
         const t = (now - start) / WIPE_DURATION;
         const c = cover(Math.min(t, 1));
-        const kRaw = Math.max(0, Math.min(1, (t - 0.5) / 0.42));
-        const k = 1 - (1 - kRaw) * (1 - kRaw);
+        // Incoming parallax layers start drifting in as soon as the wipe opens (t=0.30) and take
+        // the whole rest of the sweep to settle (ease-out cubic), so the depth never snaps at the end.
+        const kRaw = Math.max(0, Math.min(1, (t - 0.30) / 0.70));
+        const k = 1 - Math.pow(1 - kRaw, 3);
 
         slideA.section.style.clipPath = dir > 0 ? `inset(0 ${c * 100}% 0 0)` : `inset(0 0 0 ${c * 100}%)`;
         const driftA = -dir * c * 0.14 * frameW;
