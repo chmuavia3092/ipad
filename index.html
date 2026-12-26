@@ -155,20 +155,34 @@
     }
     .cta-button:hover { background: var(--cta-hover); transform: translateY(-2px); }
 
+    /* Skin strip — contact-sheet treatment. The artwork carries its own frame (a hairline, not a
+       box), tone carries the focus: inactive frames sit back, the live one comes forward, and a
+       single rule under the live frame scrubs across the 3s auto-advance like a film timer. */
     .skin-selector { display: grid; grid-template-columns: repeat(5, minmax(126px, 152px)); gap: 14px; align-items: start; }
-    .skin-card { background: none; border: none; padding: 0; text-align: left; cursor: pointer; color: inherit; font-family: inherit; }
-    .skin-thumb {
-      width: 100%; aspect-ratio: 16 / 10.6; border-radius: 10px; overflow: hidden;
-      border: 1.5px solid rgba(41,10,24,0.14); background: #fff;
-      transition: transform 220ms cubic-bezier(0.22,1,0.36,1), border-color 180ms ease;
-      box-shadow: 0 4px 12px rgba(41,10,24,0.08);
+    .skin-card {
+      background: none; border: none; padding: 0; text-align: left; cursor: pointer; color: inherit; font-family: inherit;
+      opacity: 0.76; transition: opacity 520ms cubic-bezier(0.22,1,0.36,1);
     }
-    .skin-card:hover .skin-thumb { transform: translateY(-3px); }
-    .skin-card.active .skin-thumb { border: 2px solid var(--card-border); box-shadow: 0 8px 20px rgba(41,10,24,0.18); }
+    .skin-card:hover { opacity: 0.9; }
+    .skin-card.active, .skin-card.active:hover { opacity: 1; }
+    .skin-thumb {
+      position: relative;
+      width: 100%; aspect-ratio: 16 / 10.6; border-radius: 6px; overflow: hidden; background: #fff;
+    }
+    .skin-thumb::after {
+      content: ""; position: absolute; inset: 0; border-radius: 6px; pointer-events: none;
+      border: 1px solid rgba(41,10,24,0.16);
+    }
     .skin-thumb svg { width: 100%; height: 100%; display: block; }
-    .skin-card-name { margin-top: 8px; font-size: 12.5px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .skin-card.active .skin-card-name { font-weight: 600; }
-    .skin-card-code { margin-top: 2px; font-family: 'IBM Plex Mono', monospace; font-size: 10.5px; letter-spacing: 0.06em; color: var(--ink-muted); }
+    .skin-card-name {
+      margin-top: 9px; font-size: 12.5px; font-weight: 500; color: var(--ink-muted);
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: color 400ms ease;
+    }
+    .skin-card-num { font-family: 'IBM Plex Mono', monospace; font-size: 10.5px; letter-spacing: 0.06em; margin-right: 3px; opacity: 0.7; }
+    .skin-card.active .skin-card-name { color: var(--ink); font-weight: 600; }
+    .skin-scrub { margin-top: 7px; height: 1.5px; background: rgba(41,10,24,0.14); overflow: hidden; opacity: 0; transition: opacity 320ms ease; }
+    .skin-card.active .skin-scrub { opacity: 1; }
+    .skin-scrub i { display: block; height: 100%; background: var(--ink); transform: scaleX(0); transform-origin: left center; }
 
     /* Drawers & Modals */
     .drawer-backdrop { position: fixed; inset: 0; background: rgba(24,7,15,0.42); backdrop-filter: blur(6px); z-index: 40; opacity: 0; pointer-events: none; transition: opacity 240ms ease; }
@@ -243,7 +257,8 @@
       .top-actions .cart-btn { font-size: 12px; padding: 4px 4px; }
       .bottom-dock { gap: 18px; }
       .skin-selector { grid-template-columns: repeat(5, minmax(54px, 1fr)); gap: 8px; }
-      .skin-card-name, .skin-card-code { display: none; }
+      .skin-card-name { display: none; }
+      .skin-scrub { margin-top: 5px; }
     }
     @media (max-width: 389px) {
       .top-actions .motion-btn { padding: 4px 6px; }
@@ -263,6 +278,7 @@
       .skin-desc { font-size: 12.5px; line-height: 1.4; margin-bottom: 8px; }
       .skin-pricing { font-size: 13px; margin-bottom: 10px; }
       .cta-button { padding: 10px 22px; font-size: 13.5px; }
+      .skin-scrub { margin-top: 4px; }
     }
     /* Short landscape phones: compact single-row chrome so the dock and CTA stay on screen */
     @media (orientation: landscape) and (max-height: 520px) {
@@ -285,8 +301,7 @@
       .cta-button { padding: 8px 18px; font-size: 12.5px; gap: 8px; }
       .skin-selector { flex: 0 1 520px; width: auto; min-width: 0; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 7px; }
       .skin-card-name { display: block; font-size: 10.5px; margin-top: 4px; }
-      .skin-card-code { display: none; }
-      .skin-thumb { border-radius: 8px; }
+      .skin-scrub { margin-top: 5px; }
     }
   </style>
 </head>
@@ -707,22 +722,52 @@
     const AUTO_ADVANCE_MS = 3000;
     const autoplayOff = new URLSearchParams(location.search).get('autoplay') === '0';
     let autoTimer = null;
+    // The rule under the live frame scrubs across the same 3s window as the auto-advance, so the
+    // strip reads as a film timer. It restarts wherever the timer restarts (manual pick, overlay
+    // close, tab visible) and goes static — a plain active marker — when cycling is off.
+    function scrubBars() {
+      const host = document.getElementById('skinSelector');
+      return host ? [...host.querySelectorAll('.skin-scrub i')] : [];
+    }
+    function startScrub() {
+      const bars = scrubBars();
+      bars.forEach(b => b.getAnimations().forEach(a => a.cancel()));
+      const bar = document.querySelector('.skin-card.active .skin-scrub i');
+      if (!bar) return;
+      if (autoplayOff || !motionEnabled) { bar.style.transform = 'scaleX(1)'; return; }
+      bar.style.transform = '';
+      bar.animate([{ transform: 'scaleX(0)' }, { transform: 'scaleX(1)' }],
+        { duration: AUTO_ADVANCE_MS, easing: 'linear', fill: 'both' });
+    }
     function overlaysOpen() {
       return ['backdrop', 'copModal', 'cartDrawer', 'navModal'].some(id => {
         const el = document.getElementById(id);
         return !!el && el.classList.contains('open');
       });
     }
-    function stopAutoAdvance() { clearTimeout(autoTimer); autoTimer = null; }
-    function scheduleAutoAdvance() {
-      stopAutoAdvance();
-      if (autoplayOff) return;
+    let autoLoadHooked = false;
+    function stopAutoAdvance() {
+      clearTimeout(autoTimer); autoTimer = null;
+      if (autoLoadHooked) { window.removeEventListener('load', onAutoLoaded); autoLoadHooked = false; }
+    }
+    function armAutoAdvance() {
+      startScrub();
       autoTimer = setTimeout(() => {
         autoTimer = null;
         if (document.hidden || overlaysOpen() || isTransitioning) { scheduleAutoAdvance(); return; }
         goToSkin((activeIndex + 1) % SKINS.length, 1, true);
         if (!autoTimer) scheduleAutoAdvance();
       }, AUTO_ADVANCE_MS);
+    }
+    function onAutoLoaded() { autoLoadHooked = false; if (!autoTimer && !autoplayOff) armAutoAdvance(); }
+    function scheduleAutoAdvance() {
+      stopAutoAdvance();
+      if (autoplayOff) { startScrub(); return; }
+      // The first 3s window opens only once the page has finished loading, so the showcase never
+      // walks off skin 01 while its own artwork is still decoding.
+      if (document.readyState === 'complete') { armAutoAdvance(); return; }
+      autoLoadHooked = true;
+      window.addEventListener('load', onAutoLoaded, { once: true });
     }
     // Motion defaults ON on every machine: the float bob + wipe/parallax showcase is the point of
     // the page, and Windows "Animation effects: off" is reported by Chrome as prefers-reduced-motion,
@@ -737,6 +782,8 @@
       if (btn) { btn.classList.toggle('off', !motionEnabled); btn.setAttribute('aria-pressed', String(motionEnabled)); }
       if (label) label.textContent = motionEnabled ? 'MOTION ON' : 'MOTION OFF';
       if (!motionEnabled && openingAnims.length) { openingAnims.forEach(a => a.cancel()); openingAnims = []; }
+      // Restart the cycle so the scrub rule and the 3s timer stay on the same window.
+      scheduleAutoAdvance();
     }
     applyMotionState();
     document.getElementById('motionToggle').addEventListener('click', () => {
@@ -785,8 +832,8 @@
       skinSelector.innerHTML = SKINS.map((s, idx) => `
         <button class="skin-card ${idx === activeIndex ? 'active' : ''}" data-index="${idx}">
           <div class="skin-thumb">${s.thumbArt}</div>
-          <div class="skin-card-name">${s.code} ${s.name}</div>
-          <div class="skin-card-code">SKIN ${s.code} / 05</div>
+          <div class="skin-card-name"><span class="skin-card-num">${s.code}</span> ${s.name}</div>
+          <div class="skin-scrub" aria-hidden="true"><i></i></div>
         </button>
       `).join('');
       skinSelector.querySelectorAll('.skin-card').forEach(btn => {
@@ -795,6 +842,12 @@
           if (idx !== activeIndex) goToSkin(idx, idx > activeIndex ? 1 : -1);
         });
       });
+    }
+
+    // Built once, then marked: the frames must not be re-created on every switch or the tone
+    // change between them could not transition.
+    function syncThumbnails() {
+      skinSelector.querySelectorAll('.skin-card').forEach((btn, i) => btn.classList.toggle('active', i === activeIndex));
     }
 
     function clearTransforms(slideObj) {
@@ -814,7 +867,7 @@
       // immediately; otherwise the opening WAAPI animation (animation origin) would mask them.
       if (openingAnims.length) { openingAnims.forEach(a => a.cancel()); openingAnims = []; }
       applyThemeTokens(nextSkin);
-      renderThumbnails();
+      syncThumbnails();
       scheduleAutoAdvance();
 
       if (!motionEnabled) {
