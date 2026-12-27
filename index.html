@@ -155,13 +155,14 @@
     }
     .cta-button:hover { background: var(--cta-hover); transform: translateY(-2px); }
 
-    /* Skin strip — contact-sheet treatment. The artwork carries its own frame (a hairline, not a
-       box), tone carries the focus: inactive frames sit back, the live one comes forward, and a
-       single rule under the live frame scrubs across the 3s auto-advance like a film timer. */
-    .skin-selector { display: grid; grid-template-columns: repeat(5, minmax(126px, 152px)); gap: 14px; align-items: start; }
+    /* Contact strip — five equal frames showing the real iPad wearing each skin, set on that
+       skin's own backdrop. Labels are tiny tracked mono numbers only; tone carries the focus; the
+       active frame takes a 1.5px underline; one continuous rule under the whole strip scrubs
+       across the 3s auto-advance like a film timer. */
+    .skin-selector { display: grid; grid-template-columns: repeat(5, minmax(126px, 152px)); gap: 11px; align-items: start; }
     .skin-card {
       background: none; border: none; padding: 0; text-align: left; cursor: pointer; color: inherit; font-family: inherit;
-      opacity: 0.76; transition: opacity 520ms cubic-bezier(0.22,1,0.36,1);
+      opacity: 0.7; transition: opacity 520ms cubic-bezier(0.22,1,0.36,1);
     }
     .skin-card:hover { opacity: 0.9; }
     .skin-card.active, .skin-card.active:hover { opacity: 1; }
@@ -173,15 +174,22 @@
       content: ""; position: absolute; inset: 0; border-radius: 6px; pointer-events: none;
       border: 1px solid rgba(41,10,24,0.16);
     }
-    .skin-thumb svg { width: 100%; height: 100%; display: block; }
-    .skin-card-name {
-      margin-top: 9px; font-size: 12.5px; font-weight: 500; color: var(--ink-muted);
-      white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: color 400ms ease;
+    .skin-thumb img {
+      width: 100%; height: 100%; object-fit: contain; display: block; padding: 4% 6%;
+      filter: drop-shadow(0 3px 5px rgba(34,8,20,0.20));
     }
-    .skin-card-num { font-family: 'IBM Plex Mono', monospace; font-size: 10.5px; letter-spacing: 0.06em; margin-right: 3px; opacity: 0.7; }
-    .skin-card.active .skin-card-name { color: var(--ink); font-weight: 600; }
-    .skin-scrub { margin-top: 7px; height: 1.5px; background: rgba(41,10,24,0.14); overflow: hidden; opacity: 0; transition: opacity 320ms ease; }
-    .skin-card.active .skin-scrub { opacity: 1; }
+    .skin-mark { display: block; height: 1.5px; margin-top: 4px; background: var(--ink); opacity: 0; transition: opacity 320ms ease; }
+    .skin-card.active .skin-mark { opacity: 1; }
+    .skin-card-name {
+      margin-top: 7px; font-size: 12.5px; font-weight: 500; color: var(--ink-muted);
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .skin-card-num {
+      font-family: 'IBM Plex Mono', monospace; font-size: 10.5px; letter-spacing: 0.1em;
+      color: var(--ink-muted); opacity: 0.55; transition: opacity 400ms ease, color 400ms ease;
+    }
+    .skin-card.active .skin-card-num { color: var(--ink); opacity: 1; }
+    .skin-scrub { grid-column: 1 / -1; margin-top: 7px; height: 1.5px; background: rgba(41,10,24,0.14); overflow: hidden; }
     .skin-scrub i { display: block; height: 100%; background: var(--ink); transform: scaleX(0); transform-origin: left center; }
 
     /* Drawers & Modals */
@@ -256,8 +264,8 @@
       .top-actions .sound-btn { font-size: 10px; padding: 4px 3px; gap: 5px; }
       .top-actions .cart-btn { font-size: 12px; padding: 4px 4px; }
       .bottom-dock { gap: 18px; }
-      .skin-selector { grid-template-columns: repeat(5, minmax(54px, 1fr)); gap: 8px; }
-      .skin-card-name { display: none; }
+      .skin-selector { grid-template-columns: repeat(5, minmax(54px, 1fr)); gap: 10px; }
+      .skin-card-name { margin-top: 5px; }
       .skin-scrub { margin-top: 5px; }
     }
     @media (max-width: 389px) {
@@ -299,7 +307,7 @@
       .skin-desc { font-size: 11.5px; line-height: 1.32; margin-bottom: 5px; max-width: 260px; }
       .skin-pricing { font-size: 12.5px; margin-bottom: 7px; }
       .cta-button { padding: 8px 18px; font-size: 12.5px; gap: 8px; }
-      .skin-selector { flex: 0 1 520px; width: auto; min-width: 0; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 7px; }
+      .skin-selector { flex: 0 1 520px; width: auto; min-width: 0; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; }
       .skin-card-name { display: block; font-size: 10.5px; margin-top: 4px; }
       .skin-scrub { margin-top: 5px; }
     }
@@ -722,18 +730,17 @@
     const AUTO_ADVANCE_MS = 3000;
     const autoplayOff = new URLSearchParams(location.search).get('autoplay') === '0';
     let autoTimer = null;
-    // The rule under the live frame scrubs across the same 3s window as the auto-advance, so the
-    // strip reads as a film timer. It restarts wherever the timer restarts (manual pick, overlay
-    // close, tab visible) and goes static — a plain active marker — when cycling is off.
+    // The single rule under the whole strip scrubs across the same 3s window as the auto-advance,
+    // so the strip reads as a film timer. It restarts wherever the timer restarts (manual pick,
+    // overlay close, tab visible) and goes static — a plain baseline — when cycling is off.
     function scrubBars() {
       const host = document.getElementById('skinSelector');
       return host ? [...host.querySelectorAll('.skin-scrub i')] : [];
     }
     function startScrub() {
-      const bars = scrubBars();
-      bars.forEach(b => b.getAnimations().forEach(a => a.cancel()));
-      const bar = document.querySelector('.skin-card.active .skin-scrub i');
+      const bar = scrubBars()[0];
       if (!bar) return;
+      bar.getAnimations().forEach(a => a.cancel());
       if (autoplayOff || !motionEnabled) { bar.style.transform = 'scaleX(1)'; return; }
       bar.style.transform = '';
       bar.animate([{ transform: 'scaleX(0)' }, { transform: 'scaleX(1)' }],
@@ -828,14 +835,16 @@
       document.getElementById('skinDesc').textContent = skin.desc;
     }
 
+    // The strip is built once with the real iPad art on each skin's backdrop; syncThumbnails only
+    // toggles .active so the tone change between frames can transition.
     function renderThumbnails() {
       skinSelector.innerHTML = SKINS.map((s, idx) => `
         <button class="skin-card ${idx === activeIndex ? 'active' : ''}" data-index="${idx}">
-          <div class="skin-thumb">${s.thumbArt}</div>
-          <div class="skin-card-name"><span class="skin-card-num">${s.code}</span> ${s.name}</div>
-          <div class="skin-scrub" aria-hidden="true"><i></i></div>
+          <div class="skin-thumb" style="background:${s.theme.backdrop}"><img src="${s.ipad.src}" alt="${s.name}"></div>
+          <i class="skin-mark" aria-hidden="true"></i>
+          <div class="skin-card-name"><span class="skin-card-num">${s.code}</span></div>
         </button>
-      `).join('');
+      `).join('') + `<div class="skin-scrub" aria-hidden="true"><i></i></div>`;
       skinSelector.querySelectorAll('.skin-card').forEach(btn => {
         btn.addEventListener('click', () => {
           const idx = Number(btn.dataset.index);
