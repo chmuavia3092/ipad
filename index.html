@@ -1063,7 +1063,11 @@
           bodyEl.innerHTML = SKINS.map(s => `<div style="display:flex;justify-content:space-between;padding:10px 0;border-bottom:1px solid rgba(41,10,24,0.08);"><div><strong>${s.artist}</strong> — ${s.name}</div><div style="font-family:'IBM Plex Mono',monospace;font-size:12px;">${s.medium}</div></div>`).join('');
         } else if (tab === 'shop') {
           titleEl.textContent = 'All 5 Limited Skins (300 Made Each)';
-          bodyEl.innerHTML = `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:14px;margin-top:8px;">${SKINS.map((s, idx) => `<div style="border:1px solid rgba(41,10,24,0.12);border-radius:12px;padding:10px;cursor:pointer;" onclick="window._jumpToSkin(${idx})"><div style="border-radius:8px;overflow:hidden;aspect-ratio:16/10;">${s.thumbArt}</div><div style="font-weight:700;margin-top:8px;font-size:13px;">${s.code} ${s.name}</div><div style="font-size:12px;color:#6B4253;">$35 skin · $55 bundle</div></div>`).join('')}</div>`;
+          const shopCards = [
+            ...SKINS.map((s, idx) => ({ code: s.code, name: s.name, art: s.thumbArt, href: null, idx })),
+            { code: '06', name: 'Watercolor Score', art: null, src: './assets/ipad-music.png', href: './music.html' }
+          ];
+          bodyEl.innerHTML = `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:14px;margin-top:8px;">${shopCards.map(c => `<div style="border:1px solid rgba(41,10,24,0.12);border-radius:12px;padding:10px;cursor:pointer;" ${c.href ? `onclick="location.href='${c.href}'"` : `onclick="window._jumpToSkin(${c.idx})"`}><div style="border-radius:8px;overflow:hidden;aspect-ratio:16/10;">${c.art || `<img src="${c.src}" alt="" style="width:100%;height:100%;object-fit:contain;background:#F3EADB;">`}</div><div style="font-weight:700;margin-top:8px;font-size:13px;">${c.code} ${c.name}</div><div style="font-size:12px;color:#6B4253;">$35 skin · $55 bundle</div></div>`).join('')}</div>`;
         }
         backdrop.classList.add('open'); navModal.classList.add('open');
       });
@@ -1096,6 +1100,14 @@
     // failsafe makes sure a stalled font pipeline can never leave the stage without its entrance.
     if (document.fonts && document.fonts.ready) document.fonts.ready.then(beginOpening, beginOpening);
     setTimeout(beginOpening, 3000);
+
+    // Deep link used by the music page's strip: ./index.html#skin-3 opens on that skin, once the
+    // 900ms entrance has settled so the jump never cancels the opening reveal.
+    const hashSkin = /^#skin-(\d+)$/.exec(location.hash);
+    if (hashSkin) {
+      const idx = Math.max(0, Math.min(SKINS.length - 1, Number(hashSkin[1])));
+      if (idx > 0) setTimeout(() => window._jumpToSkin(idx), 1250);
+    }
   </script>
 </body>
 </html>
